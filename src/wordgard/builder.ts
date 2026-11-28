@@ -1,5 +1,4 @@
-import { Leaf, Mark, Plot, Node, Token, ChangeSet, Schema } from "wordgard/doc";
-import type { Meta, RichText } from "./richText.ts";
+import { Leaf, Mark, Plot, Node, Token, Schema } from "wordgard/doc";
 
 function tokenToNode(t: Exclude<Token, typeof Plot.End> | string): Node {
 	if (typeof t === "string") return Leaf.text(t, []);
@@ -10,10 +9,6 @@ function tokenToNode(t: Exclude<Token, typeof Plot.End> | string): Node {
 type Mutable<Type> = {
 	-readonly [Key in keyof Type]: Type[Key];
 };
-
-interface Change extends Omit<ChangeSet.Change, "insert"> {
-	insert: (Node | Plot.Tag)[];
-}
 
 abstract class BuilderBase {
 	// https://code.haverbeke.berlin/wordgard/wordgard/issues/119
@@ -84,20 +79,14 @@ abstract class BuilderBase {
 }
 
 /// Build a `Plot.Doc` by pushing to it.
-export class Builder<Layer extends string> extends BuilderBase {
+export class Builder extends BuilderBase {
 	doc: Plot.Doc;
-	meta: Meta;
-	layers: { [L in Layer]: LayerBuilder };
 
-	constructor(schema: Schema, meta: Meta, layers: readonly Layer[] = []) {
+	constructor(schema: Schema) {
 		super(schema);
 		this.doc = this.lastInsert as Plot.Doc;
 		const lastContent = this.doc.content.at(-1);
 		if (lastContent) this.lastInsert = lastContent;
-		this.meta = meta;
-		this.layers = {} as any;
-		for (const l of layers)
-			this.layers[l] = new LayerBuilder(this.doc.schema, this);
 	}
 
 	pushNode(n: Node) {
@@ -138,68 +127,13 @@ export class Builder<Layer extends string> extends BuilderBase {
 		return res;
 	}
 
-	finish(validate = true): RichText {
-		if (validate) this.doc.schema.validate(this.doc);
-
-		const content = this.doc.toJSON() as RichText["content"];
-		const layers = (Object.keys(this.layers) as Layer[]).reduce(
-			(acc, k) => {
-				acc[k] = this.layers[k].finish(this.doc);
-				return acc;
-			},
-			{} as RichText["layers"],
-		);
-
-		return {
-			type: "richText",
-			schema: 1,
-			meta: this.meta,
-			content,
-			layers,
-		};
-	}
-}
-
-type Layer = RichText["layers"][string];
-
-export class LayerBuilder extends BuilderBase {
-	changes: Change[] = [];
-	provider: { get pos(): number };
-	lastPos: number;
-
-	constructor(schema: Schema, provider: { get pos(): number }) {
-		super(schema);
-		this.provider = provider;
-		this.lastPos = provider.pos;
+	validate() {
+		this.doc.schema.validate(this.doc);
 	}
 
-	get pos() {
-		return this.provider.pos;
-	}
+	finish(validate = true) {
+		if (validate) this.validate();
 
-	pushNode(n: Node) {
-		const from = n.isBlock && this.pos == 1 ? 0 : this.pos;
-		let insert: (Node | Plot.Tag)[] = [n];
-		// This makes WordGard move the content from the existing plot instead of
-		// make a new empty one.
-		// TODO: make an API where the user knows the difference
-		if (n.isPlot && n.content.length == 0) insert = [n.tag];
-		this.changes.push({ from, insert });
-	}
-
-	push(...tokens: (Token | string)[]): number {
-		let { pos, lastPos } = this;
-		if (pos > lastPos + 1) this.stack = [];
-		const res = super.push(...tokens);
-		this.lastPos = pos + res;
-
-		return res;
-	}
-
-	finish(d: Plot.Doc, validate = false): Layer {
-		let changeset = ChangeSet.create(d, this.changes);
-		if (validate) changeset = changeset.correct(d);
-
-		return changeset.toJSON() as Layer;
+		return this.doc.toJSON();
 	}
 }
