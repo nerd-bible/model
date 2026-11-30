@@ -5,7 +5,7 @@ import { content } from "./content.ts";
 import { book } from "./ref.ts";
 
 export const scripture = meta.safeExtend({
-	type: z.literal("s"),
+	type: z.literal("scripture"),
 	book,
 	content: content(schema.scripture),
 });

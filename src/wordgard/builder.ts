@@ -131,9 +131,7 @@ export class Builder extends BuilderBase {
 		this.doc.schema.validate(this.doc);
 	}
 
-	finish(validate = true) {
-		if (validate) this.validate();
-
+	finish() {
 		return this.doc.toJSON();
 	}
 }

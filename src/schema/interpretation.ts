@@ -1,28 +1,20 @@
 import * as z from "zod";
+import { spans } from "./sourcemap.ts";
 
-export const ref = z.string().refine((s) => {
-	if (s.split("\0").length > 1) throw Error("only one null byte allowed");
+// TODO: natively support trees
+export const interpretation = z.strictObject({
+	type: z.literal("interp"),
+	spans: spans
+		.safeExtend({
+			interpretation: z.looseRecord(z.string(), z.any()),
+		})
+		.refine(({ positions, interpretation }) => {
+			for (const k in interpretation) {
+				if (positions.length != interpretation[k].length)
+					return {
+						error: `invalid interpretation  (positions and interpretation ${k} mismatch)`,
+					};
+			}
+		}),
 });
-
-export const sourceMapDoc = z.strictObject({
-	ref,
-	positions: z.int().array(),
-	lengths: z.int().array(),
-});
-
-export const interpretation = z
-	.strictObject({
-		type: z.literal("i"),
-		schema: z.literal(1),
-		from: sourceMapDoc,
-		to: sourceMapDoc,
-	})
-	.refine(({ from, to }) => {
-		if (from.positions.length != from.lengths.length)
-			return { error: "invalid sourcemap fromLen length" };
-		if (from.positions.length != to.positions.length)
-			return { error: "invalid sourcemap toPos length" };
-		if (from.positions.length != to.lengths.length)
-			return { error: "invalid sourcemap toLen length" };
-	});
 export type Interpretation = z.output<typeof interpretation>;

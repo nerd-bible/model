@@ -6,7 +6,7 @@ import { content } from "./content.ts";
 const cssDeclarations = z.looseRecord(z.string(), z.string());
 
 export const note = meta.safeExtend({
-	type: z.literal("n"),
+	type: z.literal(""),
 	cssRules: z.looseRecord(z.string(), cssDeclarations),
 	content: content(schema.note),
 });
