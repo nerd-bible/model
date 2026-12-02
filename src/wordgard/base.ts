@@ -113,26 +113,3 @@ export const InlineList = Plot.define("InlineList", {
 //   shape: {element: "span"},
 //   inlineContent: true
 // });
-
-export type Note = {
-	tags: string[];
-	note: Node.JSON;
-};
-export const NoteMark = Mark.Type.define<Note>("NoteMark", {
-	rank: 91,
-	shape: {
-		element: "span",
-		attributes: (a) => ({ class: ["note-mark"].concat(a.tags).join(" ") }),
-	},
-	parseRules: [{ selector: "span.note-mark" }],
-});
-
-export const NoteAtom = Leaf.Type.define<Note>("NoteAtom", {
-	inline: true,
-	shape: {
-		element: "span",
-		attributes: (a) => ({ class: ["note-atom"].concat(a.tags).join(" ") }),
-	},
-	parseRules: [{ selector: "span.note-atom" }],
-	selectable: true,
-});

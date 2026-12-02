@@ -1,50 +1,68 @@
-import { Leaf, Mark, Plot, Node, Token, Schema } from "wordgard/doc";
-
-function tokenToNode(t: Exclude<Token, typeof Plot.End> | string): Node {
-	if (typeof t === "string") return Leaf.text(t, []);
-	if (t.tokenType == Token.Type.Open) return t.create([]);
-	return t;
-}
+// https://code.haverbeke.berlin/wordgard/wordgard/issues/119
+// I originally used `GardState`, but its immutable API was 30x slower due to
+// array copying and GC
+import { Leaf, Mark, Plot, Node, Schema } from "wordgard/doc";
+import { builder, collectChildren, Factory } from "./factory.ts";
+import type { ContentSpec, FactoryT, NodeSpec } from "./factory.ts";
 
 type Mutable<Type> = {
 	-readonly [Key in keyof Type]: Type[Key];
 };
 
-abstract class BuilderBase {
-	// https://code.haverbeke.berlin/wordgard/wordgard/issues/119
-	// I originally used `GardState`, but its immutable API was 30x slower due to
-	// array copying and GC
-	schema: Schema;
+type Token = Node | string | typeof Plot.End | readonly Token[];
+
+function collectTokens(
+	spec: Token,
+	acc: (Node | typeof Plot.End)[] = [],
+): typeof acc {
+	if (Array.isArray(spec)) {
+		for (const s of spec) collectTokens(s, acc);
+	} else if (spec == Plot.End) acc.push(spec);
+	else collectChildren(spec as any, acc as Node[]);
+	return acc;
+}
+
+/// Build a `Plot.Doc` by pushing to it.
+export class DocBuilder extends Factory {
+	doc: Plot.Doc;
 	stack: Plot[] = [];
 	lastInsert: Node;
 	activeMarks: Mark.Set = [];
+	isEmpty = true;
 
-	constructor(schema: Schema) {
-		this.schema = schema;
-
-		if (schema.docTag.type.canBeEmpty) {
-			this.lastInsert = schema.doc([]);
-		} else {
-			const defaultContent = schema.createAndFill(
-				schema.defaultContentTag(schema.docTag.type)!,
-			);
-			if (defaultContent.isPlot) this.stack.push(defaultContent);
-			this.lastInsert = schema.doc([defaultContent]);
-		}
+	constructor(schema: Schema, textJoiner = "") {
+		super(textJoiner);
+		const doc = schema.doc(
+			schema.docTag.type.canBeEmpty
+				? []
+				: [schema.createAndFill(schema.defaultContentTag(schema.docTag.type)!)],
+		);
+		this.lastInsert = this.doc = doc;
+		const lastContent = this.doc.content.at(-1);
+		if (lastContent) this.lastInsert = lastContent;
+		this.push(doc);
+		this.isEmpty = true;
 	}
 
-	abstract pushNode(n: Node): void;
+	static override create<T extends { [k: string]: Exclude<NodeSpec, Schema> }>(
+		types: T,
+	): DocBuilder & FactoryT<T> {
+		const schema = Schema.define(Object.values(types));
+		const res = new DocBuilder(schema) as DocBuilder & FactoryT<T>;
+		for (const k in types) (res as any)[k] = builder(types[k]);
+		return res;
+	}
 
-	push(...tokens: (Token | string)[]): number {
-		let res = 0;
+	push(...tokens: Token[]): number {
+		const start = this.doc.contentLength;
 
-		for (const t of tokens) {
+		for (const t of collectTokens(tokens)) {
 			if (t == Plot.End) {
 				this.stack.pop();
 				continue;
 			}
 
-			const node = tokenToNode(t as Exclude<Token, typeof Plot.End>).withMarks(
+			const node = (t as Exclude<typeof t, typeof Plot.End>).withMarks(
 				this.activeMarks,
 			);
 
@@ -56,16 +74,22 @@ abstract class BuilderBase {
 				// optimize text concatenation
 				(this.lastInsert as Mutable<Leaf<string>>).param += node.param;
 			} else {
-				this.pushNode(node);
+				const parent = this.stack.at(-1) ?? this.doc;
+				// workaround WordGard.Node.create(content = [])
+				if (parent.content.length == 0) (parent.content as Node[]) = [];
+				(parent.content as Node[]).push(node);
 				this.lastInsert = node;
 			}
 
 			// update contentLength ourselves
 			for (const s of this.stack) s.contentLength += node.length;
-			res += node.length;
+			this.doc.contentLength += node.length;
 
 			if (node.isPlot) this.stack.push(node);
 		}
+
+		const res = this.doc.contentLength - start;
+		if (res) this.isEmpty = false;
 		return res;
 	}
 
@@ -73,37 +97,8 @@ abstract class BuilderBase {
 		this.activeMarks = mark.addToSet(this.activeMarks);
 	}
 
-	deactivate(mark: Mark) {
+	deactivate(mark: Mark | Mark.Type) {
 		this.activeMarks = mark.removeFromSet(this.activeMarks);
-	}
-}
-
-/// Build a `Plot.Doc` by pushing to it.
-export class Builder extends BuilderBase {
-	doc: Plot.Doc;
-
-	constructor(schema: Schema) {
-		super(schema);
-		this.doc = this.lastInsert as Plot.Doc;
-		const lastContent = this.doc.content.at(-1);
-		if (lastContent) this.lastInsert = lastContent;
-	}
-
-	pushNode(n: Node) {
-		const parent = this.stack.at(-1) ?? this.doc;
-		// workaround WordGard.Node.create(content = [])
-		if (parent.content.length == 0) (parent.content as Node[]) = [];
-		(parent.content as Node[]).push(n);
-	}
-
-	push(...tokens: (Token | string)[]): number {
-		const res = super.push(...tokens);
-		this.doc.contentLength += res;
-		return res;
-	}
-
-	isEmpty() {
-		return this.doc.length <= 2;
 	}
 
 	get pos() {

@@ -15,11 +15,37 @@ export const fileCommit = z.strictObject({
 	commit: z.string().optional(),
 });
 
-export const span = fileCommit.safeExtend({
-	pos: z.number(),
-	length: z.number(),
-});
+export const pos = z.union([
+	fileCommit.safeExtend({
+		pos: z.int(),
+	}),
+	bcv.safeExtend({
+		side: z.enum(["left", "right"]).optional(),
+	}),
+]);
+
+export const span = z.union([
+	fileCommit.safeExtend({
+		pos: z.int(),
+		length: z.int(),
+	}),
+	z.strictObject({
+		book,
+		from: z.strictObject({
+			chapter: z.string(),
+			verse: z.string(),
+		}),
+		// undefined means to == from
+		to: z.strictObject({
+			chapter: z.string(),
+			verse: z.string(),
+		}).optional(),
+	}),
+]);
 export type Span = z.output<typeof span>;
 
-export const shortSpan = z.union([bcv, span]);
-export type ShortSpan = z.output<typeof shortSpan>;
+export const ref = z.discriminatedUnion("type", [
+	z.strictObject({ type: z.literal("pos"), data: pos }),
+	z.strictObject({ type: z.literal("span"), data: span }),
+]);
+export type Ref = z.output<typeof ref>;
