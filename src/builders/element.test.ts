@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { expect } from "expect";
 import { Mark, Plot } from "wordgard/doc";
-import { Factory } from "./factory.ts";
+import { Element } from "./element.ts";
 
 const Para = Plot.define("Para", {
 	inlineContent: true,
@@ -19,7 +19,7 @@ const Bar = Mark.Type.define<number>("Bar", {
 });
 
 test("basic factory", () => {
-	const f = Factory.create({ p: Para, foo: Foo, bar: Bar });
+	const f = Element.create({ p: Para, foo: Foo, bar: Bar });
 	const p = f.p(f.foo(5, f.bar(4), "asdf"));
 	expect(p.toJSON()).toEqual({
 		type: "Para",
@@ -35,7 +35,7 @@ test("basic factory", () => {
 });
 
 test("factory text", () => {
-	const f = Factory.create({ Bar });
+	const f = Element.create({ Bar });
 	const t = f.text("abc", f.Bar(2), "def");
 	expect(t.toJSON()).toEqual({
 		type: "Text",

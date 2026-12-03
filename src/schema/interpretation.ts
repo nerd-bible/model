@@ -12,7 +12,7 @@ export const interpretation = z.strictObject({
 			for (const k in interpretation) {
 				if (positions.length != interpretation[k].length)
 					return {
-						error: `invalid interpretation  (positions and interpretation ${k} mismatch)`,
+						error: `invalid interpretation (positions and interpretation ${k} mismatch)`,
 					};
 			}
 		}),

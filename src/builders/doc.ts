@@ -2,8 +2,8 @@
 // I originally used `GardState`, but its immutable API was 30x slower due to
 // array copying and GC
 import { Leaf, Mark, Plot, Node, Schema } from "wordgard/doc";
-import { builder, collectChildren, Factory } from "./factory.ts";
-import type { ContentSpec, FactoryT, NodeSpec } from "./factory.ts";
+import { builder, collectChildren, Element } from "./element.ts";
+import type { FactoryT, NodeSpec } from "./element.ts";
 
 type Mutable<Type> = {
 	-readonly [Key in keyof Type]: Type[Key];
@@ -23,7 +23,7 @@ function collectTokens(
 }
 
 /// Build a `Plot.Doc` by pushing to it.
-export class DocBuilder extends Factory {
+export class Doc extends Element {
 	doc: Plot.Doc;
 	stack: Plot[] = [];
 	lastInsert: Node;
@@ -38,17 +38,18 @@ export class DocBuilder extends Factory {
 				: [schema.createAndFill(schema.defaultContentTag(schema.docTag.type)!)],
 		);
 		this.lastInsert = this.doc = doc;
-		const lastContent = this.doc.content.at(-1);
-		if (lastContent) this.lastInsert = lastContent;
-		this.push(doc);
-		this.isEmpty = true;
+		this.stack.push(doc);
+		doc.iterate((n) => {
+			if (n.isPlot) this.stack.push(n);
+			this.lastInsert = n;
+		});
 	}
 
 	static override create<T extends { [k: string]: Exclude<NodeSpec, Schema> }>(
 		types: T,
-	): DocBuilder & FactoryT<T> {
+	): Doc & FactoryT<T> {
 		const schema = Schema.define(Object.values(types));
-		const res = new DocBuilder(schema) as DocBuilder & FactoryT<T>;
+		const res = new Doc(schema) as Doc & FactoryT<T>;
 		for (const k in types) (res as any)[k] = builder(types[k]);
 		return res;
 	}
@@ -57,11 +58,12 @@ export class DocBuilder extends Factory {
 		const start = this.doc.contentLength;
 
 		for (const t of collectTokens(tokens)) {
-			if (t == Plot.End) {
+			if (t == Plot.End && this.stack.length > 1) {
 				this.stack.pop();
 				continue;
 			}
 
+			let added = true;
 			const node = (t as Exclude<typeof t, typeof Plot.End>).withMarks(
 				this.activeMarks,
 			);
@@ -74,18 +76,40 @@ export class DocBuilder extends Factory {
 				// optimize text concatenation
 				(this.lastInsert as Mutable<Leaf<string>>).param += node.param;
 			} else {
-				const parent = this.stack.at(-1) ?? this.doc;
-				// workaround WordGard.Node.create(content = [])
-				if (parent.content.length == 0) (parent.content as Node[]) = [];
-				(parent.content as Node[]).push(node);
-				this.lastInsert = node;
+				// try going up stack until we can add
+				let parent;
+				for (let i = 0; i < this.stack.length; i++) {
+					parent = this.stack.at(this.stack.length - i - 1)!;
+					const wrapping = this.doc.schema.findWrapping(parent.type, node.type);
+					if (wrapping != null) {
+						for (let j = 0; j < wrapping.length; j++) {
+							const node2 = wrapping.at(-j)!.create();
+							(parent.content as Node[]).push(node2);
+							parent = node2;
+						}
+						(parent.content as Node[]).push(node);
+						this.lastInsert = node;
+						this.stack.length = this.stack.length - i;
+						break;
+					}
+				}
+
+				if (!parent) added = false;
 			}
 
-			// update contentLength ourselves
-			for (const s of this.stack) s.contentLength += node.length;
-			this.doc.contentLength += node.length;
+			if (added) {
+				// update contentLength ourselves
+				for (const s of this.stack) s.contentLength += node.length;
 
-			if (node.isPlot) this.stack.push(node);
+				if (node.isPlot) this.stack.push(node);
+			} else {
+				console.warn(
+					"cannot add",
+					node.type,
+					"anywhere on stack",
+					this.stack.map((s) => s.name),
+				);
+			}
 		}
 
 		const res = this.doc.contentLength - start;
@@ -103,6 +127,15 @@ export class DocBuilder extends Factory {
 
 	get pos() {
 		return this.doc.length - this.stack.length;
+	}
+
+	/// Put spaces before verse numbers instead of after.
+	tryPushSpace(next?: string) {
+		const prevCanSpace =
+			this.lastInsert.isText &&
+			!/[\p{Pc}|\p{Pd}|\p{Ps}|\p{Pi}]$/u.test(this.lastInsert.param as string);
+		const curCanSpace = next ? !/^[\p{Pc}\p{Po}.]/u.test(next) : true;
+		if (prevCanSpace && curCanSpace) this.push(" ");
 	}
 
 	toString(n: Node = this.doc, depth = 0) {

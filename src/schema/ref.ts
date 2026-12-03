@@ -2,6 +2,7 @@ import * as z from "zod";
 import { ids } from "../ref/book.ts";
 
 export const book = z.enum(ids);
+export type Book = z.output<typeof book>;
 
 export const bcv = z.strictObject({
 	book,

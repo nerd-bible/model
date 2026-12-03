@@ -23,6 +23,7 @@ export const sourcemap = z
 		to: spans,
 	})
 	.refine(({ from, to }) => {
-		if (to && from.positions.length != to.positions.length)
+		if (from.positions.length != to.positions.length)
 			return { error: "invalid sourcemap (from and to mismatch)" };
 	});
+export type Sourcemap = z.output<typeof sourcemap>;

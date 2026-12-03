@@ -87,7 +87,7 @@ export type FactoryT<T extends { [k: string]: NodeSpec }> = {
 };
 
 /// A way to build WordGard docs hyperscript-style
-export class Factory {
+export class Element {
 	text: TextBuilder;
 
 	protected constructor(textJoiner = "") {
@@ -99,8 +99,8 @@ export class Factory {
 
 	static create<T extends { [k: string]: NodeSpec }>(
 		types: T,
-	): Factory & FactoryT<T> {
-		const res = new Factory() as Factory & FactoryT<T>;
+	): Element & FactoryT<T> {
+		const res = new Element() as Element & FactoryT<T>;
 		for (const k in types) (res as any)[k] = builder(types[k]);
 		return res;
 	}

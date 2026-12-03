@@ -28,6 +28,7 @@ export {
 
 export const Doc = Plot.defineDoc({
 	blockContent: Node.Group.Content,
+	canBeEmpty: true,
 });
 
 export const Paragraph = Plot.Type.define<string>("Paragraph", {

@@ -8,7 +8,6 @@ export { Link } from "wordgard/types";
 export type NoteProps = {
 	class: string;
 	ref: Ref;
-	context: number;
 };
 export const Note = Plot.Type.define<NoteProps>("Note", {
 	blockContent: Node.Group.Content,
@@ -18,7 +17,6 @@ export const Note = Plot.Type.define<NoteProps>("Note", {
 		attributes: (cite) => ({
 			class: ["note", cite.class].join(" "),
 			"data-ref": JSON.stringify(cite.ref),
-			"data-context": cite.context.toString(),
 		}),
 	},
 	parseRules: [
@@ -30,13 +28,9 @@ export const Note = Plot.Type.define<NoteProps>("Note", {
 				);
 				if (!myRef) return parse.Reject;
 				const className = element.classList.values().find((c) => c != "note");
-				const context = Number.parseInt(
-					element.getAttribute("data-context") ?? "0",
-				);
 				return {
 					class: className ?? "",
 					ref: myRef,
-					context,
 				};
 			},
 		},
