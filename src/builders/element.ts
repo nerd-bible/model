@@ -1,7 +1,8 @@
 // Wrapper around Wordgard schemas that adds types and facilities for
 // creating elements.
-import { Schema, Node, Mark, Plot, Leaf } from "wordgard/doc";
+import { Node, Mark, Plot, Leaf } from "wordgard/doc";
 
+const docFlag = 8; // NodeFlag.Doc
 export type NodeSpec =
 	| Leaf
 	| Leaf.Type
@@ -26,9 +27,7 @@ export type Builder<T extends NodeSpec> =
 						? T
 						: T extends Mark.Type<infer U>
 							? (param2: U) => Mark<U>
-							: T extends Schema
-								? (...children3: ContentSpec[]) => Plot.Doc
-								: never;
+							: never;
 type TextBuilder = (...children: ContentSpec[]) => Leaf<string>;
 
 export function splitMarks(...children: ContentSpec[]): {
@@ -59,8 +58,13 @@ export function builder(from: NodeSpec): any {
 		};
 	if (from instanceof Plot.Type)
 		return (p: any, ...children: ContentSpec[]) => {
+			// circumvent silly wordgard checks
+			const { isDoc } = from;
+			if (isDoc) (from as unknown as { flags: number }).flags &= ~docFlag;
 			const { marks, rest } = splitMarks(...children);
-			return from.of(p).create(collectChildren(rest)).withMarks(marks);
+			const res = from.of(p).create(collectChildren(rest)).withMarks(marks);
+			if (isDoc) (from as unknown as { flags: number }).flags |= docFlag;
+			return res;
 		};
 	if (from instanceof Mark) return from;
 	if (from instanceof Mark.Type) return (p: any) => from.of(p);

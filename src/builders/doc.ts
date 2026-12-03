@@ -5,7 +5,7 @@ import { Leaf, Mark, Plot, Node, Schema } from "wordgard/doc";
 import { builder, collectChildren, Element } from "./element.ts";
 import type { FactoryT, NodeSpec } from "./element.ts";
 
-type Mutable<Type> = {
+export type Mutable<Type> = {
 	-readonly [Key in keyof Type]: Type[Key];
 };
 
